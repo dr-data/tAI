@@ -1,5 +1,6 @@
 import os
 import json
+import requests
 import inquirer
 from rich.console import Console
 from rich.panel import Panel
@@ -9,11 +10,24 @@ CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 CONSOLE = Console()
 
 MODELS = {
-    "openai": ["gpt-4.1-mini", "o4-mini", "gpt-4o", "gpt-4-turbo", "gpt-3.5-turbo"],
+    "openai": ["gpt-4o-mini", "o1-mini", "gpt-4o", "gpt-4-turbo", "gpt-3.5-turbo"],
     "google": ["gemini-2.5-flash", "gemini-2.5-pro"],
-    "anthropic": ["claude-sonnet-4-20250514", "claude-3-5-haiku-20241022"],
-    "openrouter": ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.5-flash"],
+    "anthropic": ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest", "claude-3-opus-latest"],
+    "openrouter": [], # Fetched dynamically
+    "ollama": [], # Models handled by ollama instance, usually can just type the name, we can also query the API if needed
+    "llama": [], # Models handled by llama instance
 }
+
+def fetch_openrouter_models():
+    """Fetches the list of models from OpenRouter API."""
+    try:
+        response = requests.get("https://openrouter.ai/api/v1/models", timeout=10)
+        response.raise_for_status()
+        data = response.json()
+        return [model["id"] for model in data.get("data", [])]
+    except Exception as e:
+        CONSOLE.print(f"[bold red]Failed to fetch OpenRouter models: {e}[/bold red]")
+        return ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.5-flash"]
 
 def load_config():
     """
@@ -57,6 +71,23 @@ def create_config():
     answers = inquirer.prompt(questions)
     provider = answers["provider"]
 
+    if provider == "openrouter":
+        CONSOLE.print("[bold yellow]Fetching OpenRouter models...[/bold yellow]")
+        fetched_models = fetch_openrouter_models()
+
+        search_answer = inquirer.prompt([
+            inquirer.Text("search", message="Enter text to search models (leave empty for all)")
+        ])
+        search_term = search_answer["search"].strip().lower()
+
+        if search_term:
+            MODELS["openrouter"] = [m for m in fetched_models if search_term in m.lower()]
+            if not MODELS["openrouter"]:
+                CONSOLE.print("[bold red]No models matched your search. Showing all models.[/bold red]")
+                MODELS["openrouter"] = fetched_models
+        else:
+            MODELS["openrouter"] = fetched_models
+
     model_choices = MODELS.get(provider, [])
     if model_choices:
         model_questions = [
@@ -79,17 +110,35 @@ def create_config():
             inquirer.prompt([inquirer.Text("model", message="Enter model name")])
         )
 
-    answers.update(
-        inquirer.prompt(
-            [inquirer.Password("api_key", message=f"Enter your {provider.capitalize()} API key")]
+    base_url = None
+    if provider in ["ollama", "llama"]:
+        default_url = "http://localhost:11434/v1" if provider == "ollama" else "http://localhost:8080/v1"
+        url_answer = inquirer.prompt(
+            [inquirer.Text("base_url", message=f"Enter {provider} base URL", default=default_url)]
         )
-    )
+        base_url = url_answer["base_url"].strip()
+
+        # Local models usually don't need an API key
+        key_answer = inquirer.prompt(
+            [inquirer.Password("api_key", message=f"Enter your {provider.capitalize()} API key (optional, press Enter to skip)")]
+        )
+        api_key = key_answer["api_key"].strip() or "dummy_key"
+        answers["api_key"] = api_key
+    else:
+        answers.update(
+            inquirer.prompt(
+                [inquirer.Password("api_key", message=f"Enter your {provider.capitalize()} API key")]
+            )
+        )
 
     config = {
         "provider": answers["provider"],
         "api_key": answers["api_key"],
         "model": answers["model"],
     }
+
+    if base_url:
+        config["base_url"] = base_url
 
     os.makedirs(CONFIG_DIR, exist_ok=True)
     with open(CONFIG_PATH, "w") as f:

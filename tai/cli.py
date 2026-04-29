@@ -28,11 +28,14 @@ class Provider:
     def _get_client(self):
         provider = self.config.get("provider")
         api_key = self.config.get("api_key")
+        base_url = self.config.get("base_url")
 
         if provider == "openai":
             return OpenAI(api_key=api_key)
         elif provider == "openrouter":
             return OpenAI(api_key=api_key, base_url="https://openrouter.ai/api/v1")
+        elif provider in ["ollama", "llama"]:
+            return OpenAI(api_key=api_key, base_url=base_url)
         elif provider == "google":
             return genai.Client(api_key=api_key)
         elif provider == "anthropic":
@@ -45,7 +48,7 @@ class Provider:
         model = self.config.get("model")
 
         try:
-            if provider in ["openai", "openrouter"]:
+            if provider in ["openai", "openrouter", "ollama", "llama"]:
                 return self.client.chat.completions.create(
                     messages=[
                         {"role": "system", "content": system_prompt},
@@ -120,7 +123,7 @@ class CommandLineInterface:
         with self.console.status("[bold green]Waiting for response...[/bold green]"):
             for chunk in stream:
                 content = None
-                if provider in ["openai", "openrouter"]:
+                if provider in ["openai", "openrouter", "ollama", "llama"]:
                     content = chunk.choices[0].delta.content
                 elif provider == "google":
                     content = chunk.text
