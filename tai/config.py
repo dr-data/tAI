@@ -10,7 +10,11 @@ CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 CONSOLE = Console()
 
 MODELS = {
-    "openai": ["gpt-4o-mini", "o1-mini", "gpt-4o", "gpt-4-turbo", "gpt-3.5-turbo"],
+    "openai": [
+        "gpt-5.5", "gpt-5.5-pro", "gpt-5.4", "gpt-5.4-pro", "gpt-5.4-mini", "gpt-5.4-nano",
+        "gpt-5", "gpt-5-mini", "gpt-5-nano", "o4-mini", "o3", "o3-pro",
+        "gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-4o-mini"
+    ],
     "google": ["gemini-2.5-flash", "gemini-2.5-pro"],
     "anthropic": ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest", "claude-3-opus-latest"],
     "openrouter": [], # Fetched dynamically
